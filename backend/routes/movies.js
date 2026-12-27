@@ -627,17 +627,18 @@ router.get('/person-to-genre', async (req, res) => {
 	// Build genre filter conditions
 	const genreIncludeCondition = requiredGenres.map((_, i) => `$includeGenre${i} IN target.genres`).join(' AND ');
 
-	const cypherQuery = `
+	const maxPaths = 15;
+	const buildQuery = (maxSteps) => `
 		MATCH (start:Person)
 		WHERE start.id IN $personIds
 
 		// Find target movies with required genres (limited depth)
-		MATCH (start)-[:WORKED_WITH*1..3]-(target:Movie)
+		MATCH (start)-[:WORKED_WITH*1..${maxSteps}]-(target:Movie)
 		WHERE ${genreIncludeCondition}
 
 		// Get shortest path to each found target
 		WITH DISTINCT start, target
-		MATCH path = shortestPath((start)-[:WORKED_WITH*1..3]-(target))
+		MATCH path = shortestPath((start)-[:WORKED_WITH*1..${maxSteps}]-(target))
 		WHERE all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
 		${exclusionCondition}
 
@@ -680,7 +681,7 @@ router.get('/person-to-genre', async (req, res) => {
 			path_length,
 			total_path_popularity
 		ORDER BY path_length ASC, total_path_popularity DESC
-		LIMIT 15;
+		LIMIT ${maxPaths};
 	`;
 
 	try {
@@ -695,7 +696,12 @@ router.get('/person-to-genre', async (req, res) => {
 			params[`includeGenre${i}`] = genre;
 		});
 
-		const result = await session.run(cypherQuery, params);
+		// Shortest paths come first, so if the person's own movies fill the list,
+		// there's no need for the much slower search through their co-workers.
+		let result = await session.run(buildQuery(1), params);
+		if (result.records.length < maxPaths) {
+			result = await session.run(buildQuery(3), params);
+		}
 
 		const paths = result.records.map((record) => ({
 			path_details: record.get('path_details'),
