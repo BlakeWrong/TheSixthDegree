@@ -1,13 +1,20 @@
 import React, { useEffect, useState } from 'react';
+import { MAX_PATHS } from '../lib/api';
 import { listNames } from '../lib/items';
 import { describeResults, firstSteps } from '../lib/paths';
 import Chips from './Chips';
 import { Pin, Route, pathKey } from './Route';
 import StepsHelp from './StepsHelp';
 
+const PAGE = 15;
+
 function Results({ paths, search, loading, onLeaveOut }) {
 	const [filter, setFilter] = useState('');
-	useEffect(() => setFilter(''), [paths]);
+	const [shownCount, setShownCount] = useState(PAGE);
+	useEffect(() => {
+		setFilter('');
+		setShownCount(PAGE);
+	}, [paths]);
 
 	const { from, to, out } = search;
 	const toGenre = to[0].kind === 'genre';
@@ -15,7 +22,8 @@ function Results({ paths, search, loading, onLeaveOut }) {
 	const pinEnd = to.length === 1 && !toGenre;
 	const { headline, summary, countsSteps } = describeResults(paths, search);
 	const steps = firstSteps(paths);
-	const shown = filter ? paths.filter((path) => path[1].key === filter) : paths;
+	const pool = filter ? paths.filter((path) => path[1].key === filter) : paths;
+	const shown = pool.slice(0, shownCount);
 
 	return (
 		<section className={`results${loading ? ' stale' : ''}`} aria-busy={loading}>
@@ -28,10 +36,13 @@ function Results({ paths, search, loading, onLeaveOut }) {
 			{steps.length > 1 && !toGenre && (
 				<Chips
 					label="Filter paths by first step"
-					total={paths.length}
+					total={paths.length < MAX_PATHS ? paths.length : `${MAX_PATHS}+`}
 					steps={steps}
 					picked={filter}
-					onPick={setFilter}
+					onPick={(key) => {
+						setFilter(key);
+						setShownCount(PAGE);
+					}}
 				/>
 			)}
 			{paths.length > 0 && (
@@ -40,17 +51,28 @@ function Results({ paths, search, loading, onLeaveOut }) {
 				>
 					{pinStart && <Pin item={from[0]} />}
 					{pinEnd && <Pin item={to[0]} end />}
-					<div className="routes" role="list">
-						{shown.map((path) => (
-							<Route
-								key={pathKey(path)}
-								path={path}
-								pinStart={pinStart}
-								pinEnd={pinEnd}
-								toGenre={toGenre}
-								onLeaveOut={onLeaveOut}
-							/>
-						))}
+					<div className="groupmain">
+						<div className="routes" role="list">
+							{shown.map((path) => (
+								<Route
+									key={pathKey(path)}
+									path={path}
+									pinStart={pinStart}
+									pinEnd={pinEnd}
+									toGenre={toGenre}
+									onLeaveOut={onLeaveOut}
+								/>
+							))}
+						</div>
+						{pool.length > shown.length && (
+							<button
+								type="button"
+								className="pill quiet more"
+								onClick={() => setShownCount(shownCount + PAGE)}
+							>
+								Show more paths
+							</button>
+						)}
 					</div>
 				</div>
 			)}

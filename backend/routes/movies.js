@@ -10,8 +10,19 @@ function convertId(neo4jInt) {
 // How many paths to return: 15 unless the request asks for another number
 function pathLimit({ limit }) {
 	const wanted = parseInt(limit) || 15;
-	return Math.min(Math.max(wanted, 1), 50);
+	return Math.min(Math.max(wanted, 1), 200);
 }
+
+// Every job that links each stop on a path to the next. Someone who both wrote and
+// directed a movie is one path, not two.
+const stepRoles = `[
+	i IN range(0, path_length - 1) | {
+		roles: head([a IN [path_nodes[i]] | head([b IN [path_nodes[i + 1]] |
+			[(a)-[r:WORKED_WITH]-(b)
+				WHERE r.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"] | r.role]
+		])])
+	}
+]`;
 
 // People, movies and genres that a path may not go through, comma-separated.
 // Genres don't apply to chosenMovieIds, the movies the search was asked about.
@@ -191,11 +202,10 @@ router.get('/movie-to-movie', async (req, res) => {
 		WHERE m2.id IN $targetIds
 		AND all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
 		${exclusionCondition}
-		WITH path,
-			nodes(path) AS path_nodes,
-			relationships(path) AS path_rels,
-			length(path) as path_length,
-			REDUCE(total_popularity = 0, n IN nodes(path) |
+		WITH DISTINCT nodes(path) AS path_nodes, length(path) AS path_length
+		WITH path_nodes,
+			path_length,
+			REDUCE(total_popularity = 0, n IN path_nodes |
 				CASE WHEN "Person" IN labels(n) THEN total_popularity + COALESCE(n.popularity, 0) ELSE total_popularity END
 			) AS total_path_popularity
 		RETURN
@@ -218,14 +228,7 @@ router.get('/movie-to-movie', async (req, res) => {
 					}
 				END
 			] AS path_details,
-			[
-				r IN path_rels |
-				{
-					start_node_id: startNode(r).id,
-					end_node_id: endNode(r).id,
-					role: r.role
-				}
-			] AS relationships,
+			${stepRoles} AS relationships,
 			path_length,
 			total_path_popularity
 		ORDER BY path_length ASC, total_path_popularity DESC
@@ -313,11 +316,10 @@ router.get('/movie-to-person', async (req, res) => {
         WHERE m.id IN $movieIds AND p.id IN $personTargetIds
         AND all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
         ${exclusionCondition}
-        WITH path,
-            nodes(path) AS path_nodes,
-            relationships(path) AS path_rels,
-            length(path) as path_length,
-            REDUCE(total_popularity = 0, n IN nodes(path) |
+        WITH DISTINCT nodes(path) AS path_nodes, length(path) AS path_length
+        WITH path_nodes,
+            path_length,
+            REDUCE(total_popularity = 0, n IN path_nodes |
                 CASE WHEN "Person" IN labels(n) THEN total_popularity + COALESCE(n.popularity, 0) ELSE total_popularity END
             ) AS total_path_popularity
         RETURN
@@ -340,14 +342,7 @@ router.get('/movie-to-person', async (req, res) => {
                     }
                 END
             ] AS path_details,
-            [
-                r IN path_rels |
-                {
-                    start_node_id: startNode(r).id,
-                    end_node_id: endNode(r).id,
-                    role: r.role
-                }
-            ] AS relationships,
+            ${stepRoles} AS relationships,
             path_length,
             total_path_popularity
         ORDER BY path_length ASC, total_path_popularity DESC
@@ -416,11 +411,10 @@ router.get('/person-to-person', async (req, res) => {
         WHERE p2.id IN $targetIds
         AND all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
         ${exclusionCondition}
-        WITH path,
-            nodes(path) AS path_nodes,
-            relationships(path) AS path_rels,
-            length(path) as path_length,
-            REDUCE(total_popularity = 0, n IN nodes(path) |
+        WITH DISTINCT nodes(path) AS path_nodes, length(path) AS path_length
+        WITH path_nodes,
+            path_length,
+            REDUCE(total_popularity = 0, n IN path_nodes |
                 CASE WHEN "Person" IN labels(n) THEN total_popularity + COALESCE(n.popularity, 0) ELSE total_popularity END
             ) AS total_path_popularity
         RETURN
@@ -443,14 +437,7 @@ router.get('/person-to-person', async (req, res) => {
                     }
                 END
             ] AS path_details,
-            [
-                r IN path_rels |
-                {
-                    start_node_id: startNode(r).id,
-                    end_node_id: endNode(r).id,
-                    role: r.role
-                }
-            ] AS relationships,
+            ${stepRoles} AS relationships,
             path_length,
             total_path_popularity
         ORDER BY path_length ASC, total_path_popularity DESC
@@ -527,12 +514,10 @@ router.get('/movie-to-genre', async (req, res) => {
 		WHERE all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
 		${exclusionCondition}
 
-		WITH DISTINCT target,
-			path,
-			nodes(path) AS path_nodes,
-			relationships(path) AS path_rels,
-			length(path) as path_length,
-			REDUCE(total_popularity = 0, n IN nodes(path) |
+		WITH DISTINCT nodes(path) AS path_nodes, length(path) AS path_length
+		WITH path_nodes,
+			path_length,
+			REDUCE(total_popularity = 0, n IN path_nodes |
 				CASE WHEN "Person" IN labels(n) THEN total_popularity + COALESCE(n.popularity, 0) ELSE total_popularity END
 			) AS total_path_popularity
 		RETURN
@@ -556,18 +541,11 @@ router.get('/movie-to-genre', async (req, res) => {
 					}
 				END
 			] AS path_details,
-			[
-				r IN path_rels |
-				{
-					start_node_id: startNode(r).id,
-					end_node_id: endNode(r).id,
-					role: r.role
-				}
-			] AS relationships,
+			${stepRoles} AS relationships,
 			path_length,
 			total_path_popularity
-		ORDER BY path_length ASC, total_path_popularity DESC
-		LIMIT 10;
+		ORDER BY path_length ASC, total_path_popularity DESC, last(path_nodes).popularity DESC
+		LIMIT toInteger($limit);
 	`;
 
 	try {
@@ -575,6 +553,7 @@ router.get('/movie-to-genre', async (req, res) => {
 		const params = {
 			movieIds: movieIds,
 			...exclusionParams,
+			limit: pathLimit(req.query),
 		};
 
 		// Add genre parameters
@@ -627,7 +606,6 @@ router.get('/person-to-genre', async (req, res) => {
 	// Build genre filter conditions
 	const genreIncludeCondition = requiredGenres.map((_, i) => `$includeGenre${i} IN target.genres`).join(' AND ');
 
-	const maxPaths = 15;
 	const buildQuery = (maxSteps) => `
 		MATCH (start:Person)
 		WHERE start.id IN $personIds
@@ -642,11 +620,10 @@ router.get('/person-to-genre', async (req, res) => {
 		WHERE all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
 		${exclusionCondition}
 
-		WITH path,
-			nodes(path) AS path_nodes,
-			relationships(path) AS path_rels,
-			length(path) as path_length,
-			REDUCE(total_popularity = 0, n IN nodes(path) |
+		WITH DISTINCT nodes(path) AS path_nodes, length(path) AS path_length
+		WITH path_nodes,
+			path_length,
+			REDUCE(total_popularity = 0, n IN path_nodes |
 				CASE WHEN "Person" IN labels(n) THEN total_popularity + COALESCE(n.popularity, 0) ELSE total_popularity END
 			) AS total_path_popularity
 		RETURN
@@ -670,18 +647,11 @@ router.get('/person-to-genre', async (req, res) => {
 					}
 				END
 			] AS path_details,
-			[
-				r IN path_rels |
-				{
-					start_node_id: startNode(r).id,
-					end_node_id: endNode(r).id,
-					role: r.role
-				}
-			] AS relationships,
+			${stepRoles} AS relationships,
 			path_length,
 			total_path_popularity
-		ORDER BY path_length ASC, total_path_popularity DESC
-		LIMIT ${maxPaths};
+		ORDER BY path_length ASC, total_path_popularity DESC, last(path_nodes).popularity DESC
+		LIMIT toInteger($limit);
 	`;
 
 	try {
@@ -689,6 +659,7 @@ router.get('/person-to-genre', async (req, res) => {
 		const params = {
 			personIds: personIds,
 			...exclusionParams,
+			limit: pathLimit(req.query),
 		};
 
 		// Add genre parameters
@@ -696,10 +667,10 @@ router.get('/person-to-genre', async (req, res) => {
 			params[`includeGenre${i}`] = genre;
 		});
 
-		// Shortest paths come first, so if the person's own movies fill the list,
-		// there's no need for the much slower search through their co-workers.
+		// Only the nearest matches count: the person's own movies, or movies through
+		// their co-workers when they have none. Looking there is also much slower.
 		let result = await session.run(buildQuery(1), params);
-		if (result.records.length < maxPaths) {
+		if (!result.records.length) {
 			result = await session.run(buildQuery(3), params);
 		}
 

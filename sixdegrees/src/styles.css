@@ -335,8 +335,9 @@ footer { border-top: 1px solid var(--line); }
 	font-size: 14px;
 	font-weight: 550;
 	font-stretch: 82%;
+	line-height: 1.15;
+	text-align: center;
 	color: var(--mute);
-	white-space: nowrap;
 }
 .hop svg { color: var(--link); }
 .node { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 12px; }
