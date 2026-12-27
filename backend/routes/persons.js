@@ -53,6 +53,7 @@ router.get('/search', async (req, res) => {
 				id: person.id.low || person.id, // Convert Neo4j integers if necessary
 				name: person.name,
 				popularity: person.popularity,
+				profile_url: person.profile_url,
 			};
 		});
 

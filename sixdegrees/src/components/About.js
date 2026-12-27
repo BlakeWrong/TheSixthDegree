@@ -1,112 +1,113 @@
 import React from 'react';
-import {
-	Typography,
-	Container,
-	Accordion,
-	AccordionSummary,
-	AccordionDetails,
-} from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { Chevron } from './Icons';
+import { GITHUB_URL } from './Layout';
 
-const About = () => {
+const GitHubLink = ({ children }) => (
+	<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+		{children}
+	</a>
+);
+
+const QUESTIONS = [
+	{
+		question: 'What counts as a step?',
+		answer:
+			'Every arrow is one step. Interstellar → Hans Zimmer → Laura’s Star is 2 steps: one from the first movie to the person, and one from the person to the second movie.',
+	},
+	{
+		question: 'Why are there multiple paths?',
+		answer:
+			'There can be several paths of the same shortest length. They go through different people or movies but take the same number of steps.',
+	},
+	{
+		question: 'What does adding more than one movie or person do?',
+		answer: (
+			<>
+				<p>
+					It lets you ask “which of these is closest?” in one search. Say you start from
+					Interstellar and would be happy to reach either Oppenheimer or Avengers: Doomsday. Add
+					both under To, and you’ll see how many steps away each one is, closest first, with
+					paths to both. Pick one to see just its paths.
+				</p>
+				<p>
+					You can add several to From or to To, but not both at once. Everything in a box has to
+					be the same type, so all movies or all people.
+				</p>
+				<p>
+					Genres work differently. Adding Horror and Comedy finds movies that are both, not one or
+					the other. With a genre search you can also add several starting points.
+				</p>
+			</>
+		),
+	},
+	{
+		question: 'What does “Leave out” do?',
+		answer:
+			'It finds paths that avoid a person, a movie or a whole genre. Leave out Comedy, for example, and no path will go through a comedy. The movies you picked yourself still count, whatever their genre.',
+	},
+	{
+		question: 'Why can’t I find a movie?',
+		answer:
+			'Probably because we left it out on purpose. We stick to feature films that are already out, in theaters or on streaming. We try to skip documentaries, shorts, concerts, stand-up specials and behind-the-scenes videos, since they can connect people who never really made a movie together. We also don’t add every small release, so a lesser-known movie might not make the cut. New movies are added daily, so if something just came out, check back soon.',
+	},
+	{
+		question: 'How do I report a bug?',
+		answer: (
+			<>
+				Report it on the <GitHubLink>project’s GitHub page</GitHubLink>.
+			</>
+		),
+	},
+	{
+		question: 'Can I suggest features or improvements?',
+		answer: (
+			<>
+				Absolutely. Create a feature request on the <GitHubLink>GitHub page</GitHubLink>.
+			</>
+		),
+	},
+];
+
+function About() {
 	return (
-		<Container maxWidth="md" sx={{ py: 4 }}>
-			{/* About the App */}
-			<Typography variant="h4" gutterBottom>
-				About The 6th Degree
-			</Typography>
-			<Typography variant="body1" paragraph>
-				The 6th Degree is inspired by the classic concept of "six degrees of
-				separation," often popularized by the "six degrees to Kevin Bacon" game.
-				This idea suggests that any two people (or entities) in the world are
-				connected through a chain of relationships spanning no more than six steps.
-				Our app takes this concept into the world of movies and people, leveraging
-				cutting-edge technologies to find connections between films, actors,
-				directors, and more.
-			</Typography>
-			<Typography variant="body1" paragraph>
-				The app utilizes the TMDB API to fetch movie data, including titles, release
-				years, posters, and profile pictures of individuals. For the heavy lifting
-				of understanding relationships and connections, we rely on Neo4j, a graph
-				database designed to manage and analyze data relationships. Unlike
-				traditional databases that store information in rows and tables, graph
-				databases work by connecting nodes (representing entities like movies or
-				people) through relationships (e.g., "directed by" or "acted in"). This
-				makes it incredibly efficient at finding paths between entities.
-			</Typography>
-
-			{/* How It Works */}
-			<Typography variant="h4" gutterBottom>
-				How It Works
-			</Typography>
-			<Typography variant="body1" paragraph>
-				The 6th Degree is a tool for discovering the shortest "path" between two
-				"nodes." In the context of this app, a node is an entity like a movie or a
-				person, and a path is the sequence of relationships that connect them. For
-				example, you might start with a movie, follow an "acted in" relationship to
-				an actor, and then find another "acted in" relationship to a second movie.
-				Our app guarantees that the path it finds is the shortest possible
-				connection between the two selected nodes.
-			</Typography>
-
-			{/* FAQs */}
-			<Typography variant="h4" gutterBottom>
-				Frequently Asked Questions
-			</Typography>
-			<Accordion>
-				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
-					<Typography>Why are there multiple paths?</Typography>
-				</AccordionSummary>
-				<AccordionDetails>
-					<Typography>
-						While the app guarantees finding the shortest path between two nodes,
-						there can be multiple paths of the same length. These alternate paths use
-						different relationships or nodes but still adhere to the same minimum
-						number of steps.
-					</Typography>
-				</AccordionDetails>
-			</Accordion>
-
-			<Accordion>
-				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
-					<Typography>Why is this movie not in the database?</Typography>
-				</AccordionSummary>
-				<AccordionDetails>
-					<Typography>
-						The database is powered by TMDB, and the availability of movies depends on
-						their data. If a movie is missing, it could be due to incomplete
-						information in TMDB or because it hasn’t been indexed yet.
-					</Typography>
-				</AccordionDetails>
-			</Accordion>
-
-			<Accordion>
-				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
-					<Typography>How do I report a bug?</Typography>
-				</AccordionSummary>
-				<AccordionDetails>
-					<Typography>
-						If you encounter a bug or have feedback, you can report it through the
-						project’s GitHub page, linked in the footer of this site. We appreciate
-						your input to make The 6th Degree better!
-					</Typography>
-				</AccordionDetails>
-			</Accordion>
-
-			<Accordion>
-				<AccordionSummary expandIcon={<ExpandMoreIcon />}>
-					<Typography>Can I suggest features or improvements?</Typography>
-				</AccordionSummary>
-				<AccordionDetails>
-					<Typography>
-						Absolutely! We welcome feature suggestions. Please visit the GitHub page
-						and create a feature request. Let us know how we can improve the app to
-						better serve your needs.
-					</Typography>
-				</AccordionDetails>
-			</Accordion>
-		</Container>
+		<div className="about">
+			<h1>About The 6th Degree</h1>
+			<div className="columns">
+				<div className="story">
+					<p>
+						The 6th Degree is inspired by the classic concept of “six degrees of separation,”
+						often popularized by the “six degrees to Kevin Bacon” game. The idea is that any two
+						people in the world are connected through a chain of no more than six steps. This app
+						applies it to films, actors, directors and more.
+					</p>
+					<p>
+						Movie data, including titles, release years, posters and profile pictures, comes from
+						the TMDB API. The connections live in Neo4j, a graph database. Instead of rows and
+						tables, it stores movies and people as nodes joined by relationships such as
+						“directed by” or “acted in”, which makes it very efficient at finding paths.
+					</p>
+					<h2>How it works</h2>
+					<p>
+						You might start with a movie, follow an “acted in” relationship to an actor, then
+						follow another to a second movie. That sequence is a path. The app guarantees that the
+						paths it finds are the shortest possible connection between the two you picked.
+					</p>
+				</div>
+				<section className="questions">
+					<h2>Questions</h2>
+					{QUESTIONS.map(({ question, answer }, i) => (
+						<details key={question} open={i === 0}>
+							<summary>
+								<span>{question}</span>
+								<Chevron />
+							</summary>
+							<div className="answer">{answer}</div>
+						</details>
+					))}
+				</section>
+			</div>
+		</div>
 	);
-};
+}
 
 export default About;
