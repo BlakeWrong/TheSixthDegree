@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 
 const FEW = 12;
+const MORE = 24;
 
-/** Narrows a list of paths to the ones that go through a given first stop. */
-function Chips({ label, total, steps, picked, onPick }) {
-	const [showAll, setShowAll] = useState(false);
+/** Narrows a list of paths to the ones that go through a given movie or person. */
+function Chips({ label, total, stops, picked, onPick }) {
+	const [room, setRoom] = useState(FEW);
 	// No point hiding just one or two behind a button.
-	const few = !showAll && steps.length > FEW + 2;
-	const shown = few ? steps.slice(0, FEW) : steps;
+	const shown = stops.length > room + 2 ? stops.slice(0, room) : stops;
+	const hidden = stops.length - shown.length;
 
 	return (
 		<div role="group" aria-label={label} className="chips">
@@ -22,9 +23,9 @@ function Chips({ label, total, steps, picked, onPick }) {
 					{name} <span>{count}</span>
 				</button>
 			))}
-			{few && (
-				<button type="button" className="chip" onClick={() => setShowAll(true)}>
-					{steps.length - FEW} more
+			{hidden > 0 && (
+				<button type="button" className="chip" onClick={() => setRoom(room + MORE)}>
+					{hidden} more
 				</button>
 			)}
 		</div>

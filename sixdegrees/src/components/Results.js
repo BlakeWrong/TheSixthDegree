@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MAX_PATHS } from '../lib/api';
 import { listNames } from '../lib/items';
-import { describeResults, firstSteps } from '../lib/paths';
+import { countStops, describeResults, goesThrough } from '../lib/paths';
 import Chips from './Chips';
 import { Pin, Route, pathKey } from './Route';
 import StepsHelp from './StepsHelp';
@@ -21,8 +21,8 @@ function Results({ paths, search, loading, onLeaveOut }) {
 	const pinStart = from.length === 1;
 	const pinEnd = to.length === 1 && !toGenre;
 	const { headline, summary, countsSteps } = describeResults(paths, search);
-	const steps = firstSteps(paths);
-	const pool = filter ? paths.filter((path) => path[1].key === filter) : paths;
+	const stops = countStops(paths);
+	const pool = filter ? paths.filter((path) => goesThrough(path, filter)) : paths;
 	const shown = pool.slice(0, shownCount);
 
 	return (
@@ -33,11 +33,11 @@ function Results({ paths, search, loading, onLeaveOut }) {
 			</div>
 			<p className="summary">{summary}</p>
 			{out.length > 0 && <p className="phone without">Leaving out {listNames(out)}</p>}
-			{steps.length > 1 && !toGenre && (
+			{paths.length > 1 && stops.length > 1 && !toGenre && (
 				<Chips
-					label="Filter paths by first step"
+					label="Filter paths by movie or person"
 					total={paths.length < MAX_PATHS ? paths.length : `${MAX_PATHS}+`}
-					steps={steps}
+					stops={stops}
 					picked={filter}
 					onPick={(key) => {
 						setFilter(key);

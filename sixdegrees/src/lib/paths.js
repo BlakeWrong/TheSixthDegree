@@ -57,16 +57,22 @@ export function noteFor(path, i, pinStart, pinEnd) {
 	return people.map(({ name, verb }) => `${name} ${verb}`).join(', ');
 }
 
-/** The first people or movies along the way, with how many paths use each. */
-export function firstSteps(paths) {
-	const steps = new Map();
-	paths.forEach(([, step]) => {
-		const entry = steps.get(step.key) || { key: step.key, name: step.name, count: 0 };
-		entry.count += 1;
-		steps.set(step.key, entry);
-	});
-	return [...steps.values()];
+const stopsOn = (path) => path.slice(1, -1);
+
+/** Everyone and everything between the two ends, with how many paths use each, most used first. */
+export function countStops(paths) {
+	const stops = new Map();
+	paths.forEach((path) =>
+		stopsOn(path).forEach(({ key, name }) => {
+			const entry = stops.get(key) || { key, name, count: 0 };
+			entry.count += 1;
+			stops.set(key, entry);
+		})
+	);
+	return [...stops.values()].sort((a, b) => b.count - a.count);
 }
+
+export const goesThrough = (path, key) => stopsOn(path).some((stop) => stop.key === key);
 
 /** Every arrow is one step, including the ones from and to the two ends. */
 export const stepsIn = (path) => path.length - 1;
