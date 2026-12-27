@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { MAX_PATHS } from '../lib/api';
 import { listNames } from '../lib/items';
 import { compareTargets } from '../lib/multi';
-import { countSteps, firstSteps, sentence } from '../lib/paths';
+import { countSteps, countStops, goesThrough, sentence } from '../lib/paths';
 import Art from './Art';
 import Chips from './Chips';
 import { Pin, Route, pathKey } from './Route';
@@ -103,8 +103,8 @@ function Group({ target, hub, reversed, rows, picked, showAll, onPick, onLeaveOu
 		setShownCount(rows);
 	}, [paths, rows]);
 
-	const stops = firstSteps(paths);
-	const pool = filter ? paths.filter((path) => path[1].key === filter) : paths;
+	const stops = countStops(paths);
+	const pool = filter ? paths.filter((path) => goesThrough(path, filter)) : paths;
 	const shown = pool.slice(0, shownCount);
 	const hidden = pool.length > shown.length;
 	const hiddenOnPhones = !picked && shown.length > PHONE_ROWS;
@@ -128,11 +128,11 @@ function Group({ target, hub, reversed, rows, picked, showAll, onPick, onLeaveOu
 						</button>
 					)}
 				</div>
-				{picked && stops.length > 1 && (
+				{picked && paths.length > 1 && stops.length > 1 && (
 					<Chips
-						label="Filter paths by first stop"
+						label="Filter paths by movie or person"
 						total={paths.length < MAX_PATHS ? paths.length : `${MAX_PATHS}+`}
-						steps={stops}
+						stops={stops}
 						picked={filter}
 						onPick={(key) => {
 							setFilter(key);
