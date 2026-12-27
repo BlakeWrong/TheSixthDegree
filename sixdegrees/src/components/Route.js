@@ -76,7 +76,7 @@ export function Route({ path, pinStart, pinEnd, toGenre, spellOut, onLeaveOut })
 				<React.Fragment key={item.key}>
 					{i > 0 && (
 						<div className={isPinned(i - 1) || isPinned(i) ? 'hop outer' : 'hop'}>
-							<span>{hopLabel(path[i - 1], item.role)}</span>
+							<span>{hopLabel(path[i - 1], item.roles)}</span>
 							<Arrow />
 						</div>
 					)}
@@ -93,5 +93,4 @@ export function Route({ path, pinStart, pinEnd, toGenre, spellOut, onLeaveOut })
 	);
 }
 
-/** Tells apart paths with the same stops but different jobs. */
-export const pathKey = (path) => path.map((item) => item.key + item.role).join();
+export const pathKey = (path) => path.map((item) => item.key).join();

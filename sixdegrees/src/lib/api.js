@@ -74,18 +74,18 @@ export async function findPaths({ from, to, out }, signal, limit) {
 	const results = await getJson(url, params, signal);
 	return results.map(({ path_details, relationships }) => {
 		const nodes = path_details.map(fromApiNode);
-		const roles = relationships.map((relationship) => relationship.role);
+		const roles = relationships.map((relationship) => relationship.roles);
 		if (reversed) {
 			nodes.reverse();
 			roles.reverse();
 		}
-		// role is how a node connects to the one before it
-		return nodes.map((node, i) => ({ ...node, role: i ? roles[i - 1] : null }));
+		// roles are how a node connects to the one before it
+		return nodes.map((node, i) => ({ ...node, roles: i ? roles[i - 1] : [] }));
 	});
 }
 
 /** The most paths one search may ask for. */
-export const MAX_PATHS = 50;
+export const MAX_PATHS = 200;
 
 /**
  * With several items at one end, each gets its own search. In a shared one, the

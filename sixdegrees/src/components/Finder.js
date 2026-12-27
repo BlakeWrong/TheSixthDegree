@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { findPaths, findPathSets } from '../lib/api';
+import { MAX_PATHS, findPaths, findPathSets } from '../lib/api';
 import { isMulti, shortName, tmdbUrl } from '../lib/items';
 import Art from './Art';
 import Composer from './Composer';
@@ -87,7 +87,7 @@ function Finder() {
 		setLoading(true);
 		const lookUp = isMulti(search)
 			? findPathSets(search, controller.signal).then((sets) => ({ sets, search }))
-			: findPaths(search, controller.signal).then((paths) => ({ paths, search }));
+			: findPaths(search, controller.signal, MAX_PATHS).then((paths) => ({ paths, search }));
 		lookUp
 			.then((answer) => {
 				setFound(answer);
