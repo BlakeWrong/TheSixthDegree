@@ -7,6 +7,40 @@ function convertId(neo4jInt) {
 	return neo4jInt.low; // Assuming `high` is always 0 for your dataset
 }
 
+// How many paths to return: 15 unless the request asks for another number
+function pathLimit({ limit }) {
+	const wanted = parseInt(limit) || 15;
+	return Math.min(Math.max(wanted, 1), 50);
+}
+
+// People, movies and genres that a path may not go through, comma-separated.
+// Genres don't apply to chosenMovieIds, the movies the search was asked about.
+function buildExclusions(
+	{ excludedPersons, excludedMovies, excludeGenres },
+	chosenMovieIds = []
+) {
+	const parseIds = (value) => (value ? value.split(',').map(Number) : []);
+	const excludedIds = parseIds(excludedPersons);
+	const excludedMovieIds = parseIds(excludedMovies);
+	const excludedGenres = excludeGenres ? excludeGenres.split(',') : [];
+
+	const rules = [];
+	if (excludedIds.length) rules.push('NOT (n:Person AND n.id IN $excludedIds)');
+	if (excludedMovieIds.length) rules.push('NOT (n:Movie AND n.id IN $excludedMovieIds)');
+
+	if (excludedGenres.length) {
+		rules.push(`NOT (n:Movie AND NOT n.id IN $chosenMovieIds
+			AND any(genre IN n.genres WHERE genre IN $excludedGenres))`);
+	}
+
+	return {
+		exclusionCondition: rules.length
+			? `AND all(n IN nodes(path) WHERE ${rules.join(' AND ')})`
+			: '',
+		exclusionParams: { excludedIds, excludedMovieIds, excludedGenres, chosenMovieIds },
+	};
+}
+
 // Search movies by title (case-insensitive)
 router.get('/search', async (req, res) => {
 	const query = req.query.query || '';
@@ -117,7 +151,7 @@ router.get('/search', async (req, res) => {
 });
 
 router.get('/movie-to-movie', async (req, res) => {
-	const { startId, endId, endIds, excludedPersons } = req.query;
+	const { startId, endId, endIds } = req.query;
 
 	// Check for valid start ID first
 	if (!startId) {
@@ -145,14 +179,10 @@ router.get('/movie-to-movie', async (req, res) => {
 			.json({ error: 'Either endId or endIds parameter is required' });
 	}
 
-	// Parse excluded persons
-	const excludedIds = excludedPersons
-		? excludedPersons.split(',').map(Number)
-		: [];
-
-	const personCondition = excludedIds.length
-		? `AND all(n IN nodes(path) WHERE NOT (n:Person AND n.id IN $excludedIds))`
-		: '';
+	const { exclusionCondition, exclusionParams } = buildExclusions(
+		req.query,
+		[parseInt(startId), ...targetIds]
+	);
 
 	const cypherQuery = `
         MATCH path = allShortestPaths(
@@ -160,7 +190,7 @@ router.get('/movie-to-movie', async (req, res) => {
 		)
 		WHERE m2.id IN $targetIds
 		AND all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
-		${personCondition}
+		${exclusionCondition}
 		WITH path,
 			nodes(path) AS path_nodes,
 			relationships(path) AS path_rels,
@@ -199,7 +229,7 @@ router.get('/movie-to-movie', async (req, res) => {
 			path_length,
 			total_path_popularity
 		ORDER BY path_length ASC, total_path_popularity DESC
-		LIMIT 15;
+		LIMIT toInteger($limit);
 
     `;
 
@@ -208,7 +238,8 @@ router.get('/movie-to-movie', async (req, res) => {
 		const result = await session.run(cypherQuery, {
 			startId: parseInt(startId),
 			targetIds: targetIds,
-			excludedIds,
+			...exclusionParams,
+			limit: pathLimit(req.query),
 		});
 
 		// Map results to send to the frontend
@@ -228,7 +259,7 @@ router.get('/movie-to-movie', async (req, res) => {
 
 // Movie-to-Person
 router.get('/movie-to-person', async (req, res) => {
-	const { startId, startIds, personId, personIds, excludedPersons } = req.query;
+	const { startId, startIds, personId, personIds } = req.query;
 
 	// Support both directions: single/multi movies to single/multi persons
 	let movieIds = [];
@@ -270,14 +301,10 @@ router.get('/movie-to-person', async (req, res) => {
 			.json({ error: 'Either personId or personIds parameter is required' });
 	}
 
-	// Parse excludedPersons into an array if provided
-	const excludedIds = excludedPersons
-		? excludedPersons.split(',').map(Number)
-		: [];
-
-	const personExclusionCondition = excludedIds.length
-		? `AND all(n IN nodes(path) WHERE NOT (n:Person AND n.id IN $excludedIds))`
-		: '';
+	const { exclusionCondition, exclusionParams } = buildExclusions(
+		req.query,
+		movieIds
+	);
 
 	const cypherQuery = `
         MATCH path = allShortestPaths(
@@ -285,7 +312,7 @@ router.get('/movie-to-person', async (req, res) => {
         )
         WHERE m.id IN $movieIds AND p.id IN $personTargetIds
         AND all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
-        ${personExclusionCondition}
+        ${exclusionCondition}
         WITH path,
             nodes(path) AS path_nodes,
             relationships(path) AS path_rels,
@@ -324,7 +351,7 @@ router.get('/movie-to-person', async (req, res) => {
             path_length,
             total_path_popularity
         ORDER BY path_length ASC, total_path_popularity DESC
-        LIMIT 15;
+        LIMIT toInteger($limit);
     `;
 
 	try {
@@ -332,7 +359,8 @@ router.get('/movie-to-person', async (req, res) => {
 		const result = await session.run(cypherQuery, {
 			movieIds: movieIds,
 			personTargetIds: personTargetIds,
-			excludedIds,
+			...exclusionParams,
+			limit: pathLimit(req.query),
 		});
 
 		const paths = result.records.map((record) => ({
@@ -351,7 +379,7 @@ router.get('/movie-to-person', async (req, res) => {
 
 // Person-to-Person
 router.get('/person-to-person', async (req, res) => {
-	const { startId, endId, endIds, excludedPersons } = req.query;
+	const { startId, endId, endIds } = req.query;
 
 	// Check for valid start ID first
 	if (!startId) {
@@ -379,13 +407,7 @@ router.get('/person-to-person', async (req, res) => {
 			.json({ error: 'Either endId or endIds parameter is required' });
 	}
 
-	const excludedIds = excludedPersons
-		? excludedPersons.split(',').map(Number)
-		: [];
-
-	const personExclusionCondition = excludedIds.length
-		? `AND all(n IN nodes(path) WHERE NOT (n:Person AND n.id IN $excludedIds))`
-		: '';
+	const { exclusionCondition, exclusionParams } = buildExclusions(req.query);
 
 	const cypherQuery = `
         MATCH path = allShortestPaths(
@@ -393,7 +415,7 @@ router.get('/person-to-person', async (req, res) => {
         )
         WHERE p2.id IN $targetIds
         AND all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
-        ${personExclusionCondition}
+        ${exclusionCondition}
         WITH path,
             nodes(path) AS path_nodes,
             relationships(path) AS path_rels,
@@ -432,7 +454,7 @@ router.get('/person-to-person', async (req, res) => {
             path_length,
             total_path_popularity
         ORDER BY path_length ASC, total_path_popularity DESC
-        LIMIT 15;
+        LIMIT toInteger($limit);
     `;
 
 	try {
@@ -440,7 +462,8 @@ router.get('/person-to-person', async (req, res) => {
 		const result = await session.run(cypherQuery, {
 			startId: parseInt(startId),
 			targetIds: targetIds,
-			excludedIds,
+			...exclusionParams,
+			limit: pathLimit(req.query),
 		});
 
 		const paths = result.records.map((record) => ({
@@ -459,7 +482,7 @@ router.get('/person-to-person', async (req, res) => {
 
 // Movie-to-Genre
 router.get('/movie-to-genre', async (req, res) => {
-	const { startId, startIds, includeGenres, excludeGenres, excludedPersons } = req.query;
+	const { startId, startIds, includeGenres } = req.query;
 
 	// Support both single and multiple movies
 	let movieIds = [];
@@ -474,25 +497,20 @@ router.get('/movie-to-genre', async (req, res) => {
 		return res.status(400).json({ error: 'Either startId or startIds parameter is required' });
 	}
 
-	// Parse included and excluded genres
+	// Parse included genres
 	const requiredGenres = includeGenres ? includeGenres.split(',') : [];
-	const excludedGenresList = excludeGenres ? excludeGenres.split(',') : [];
 
 	if (requiredGenres.length === 0) {
 		return res.status(400).json({ error: 'At least one genre to include is required' });
 	}
 
-	const excludedIds = excludedPersons ? excludedPersons.split(',').map(Number) : [];
-
-	const personExclusionCondition = excludedIds.length
-		? `AND all(n IN nodes(path) WHERE NOT (n:Person AND n.id IN $excludedIds))`
-		: '';
+	const { exclusionCondition, exclusionParams } = buildExclusions(
+		req.query,
+		movieIds
+	);
 
 	// Build genre filter conditions
 	const genreIncludeCondition = requiredGenres.map((_, i) => `$includeGenre${i} IN target.genres`).join(' AND ');
-	const genreExcludeCondition = excludedGenresList.length > 0
-		? ' AND ' + excludedGenresList.map((_, i) => `NOT ($excludeGenre${i} IN target.genres)`).join(' AND ')
-		: '';
 
 	const cypherQuery = `
 		MATCH (start:Movie)
@@ -500,14 +518,14 @@ router.get('/movie-to-genre', async (req, res) => {
 
 		// Find target movies with required genres (limited depth)
 		MATCH (start)-[:WORKED_WITH*1..3]-(target:Movie)
-		WHERE ${genreIncludeCondition}${genreExcludeCondition}
+		WHERE ${genreIncludeCondition}
 		AND start <> target
 
 		// Get shortest path to each found target
 		WITH DISTINCT start, target
 		MATCH path = shortestPath((start)-[:WORKED_WITH*1..3]-(target))
 		WHERE all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
-		${personExclusionCondition}
+		${exclusionCondition}
 
 		WITH DISTINCT target,
 			path,
@@ -556,15 +574,12 @@ router.get('/movie-to-genre', async (req, res) => {
 		const session = driver.session();
 		const params = {
 			movieIds: movieIds,
-			excludedIds,
+			...exclusionParams,
 		};
 
 		// Add genre parameters
 		requiredGenres.forEach((genre, i) => {
 			params[`includeGenre${i}`] = genre;
-		});
-		excludedGenresList.forEach((genre, i) => {
-			params[`excludeGenre${i}`] = genre;
 		});
 
 		const result = await session.run(cypherQuery, params);
@@ -585,7 +600,7 @@ router.get('/movie-to-genre', async (req, res) => {
 
 // Person-to-Genre
 router.get('/person-to-genre', async (req, res) => {
-	const { startId, startIds, includeGenres, excludeGenres, excludedPersons } = req.query;
+	const { startId, startIds, includeGenres } = req.query;
 
 	// Support both single and multiple persons
 	let personIds = [];
@@ -600,25 +615,17 @@ router.get('/person-to-genre', async (req, res) => {
 		return res.status(400).json({ error: 'Either startId or startIds parameter is required' });
 	}
 
-	// Parse included and excluded genres
+	// Parse included genres
 	const requiredGenres = includeGenres ? includeGenres.split(',') : [];
-	const excludedGenresList = excludeGenres ? excludeGenres.split(',') : [];
 
 	if (requiredGenres.length === 0) {
 		return res.status(400).json({ error: 'At least one genre to include is required' });
 	}
 
-	const excludedIds = excludedPersons ? excludedPersons.split(',').map(Number) : [];
-
-	const personExclusionCondition = excludedIds.length
-		? `AND all(n IN nodes(path) WHERE NOT (n:Person AND n.id IN $excludedIds))`
-		: '';
+	const { exclusionCondition, exclusionParams } = buildExclusions(req.query);
 
 	// Build genre filter conditions
 	const genreIncludeCondition = requiredGenres.map((_, i) => `$includeGenre${i} IN target.genres`).join(' AND ');
-	const genreExcludeCondition = excludedGenresList.length > 0
-		? ' AND ' + excludedGenresList.map((_, i) => `NOT ($excludeGenre${i} IN target.genres)`).join(' AND ')
-		: '';
 
 	const cypherQuery = `
 		MATCH (start:Person)
@@ -626,13 +633,13 @@ router.get('/person-to-genre', async (req, res) => {
 
 		// Find target movies with required genres (limited depth)
 		MATCH (start)-[:WORKED_WITH*1..3]-(target:Movie)
-		WHERE ${genreIncludeCondition}${genreExcludeCondition}
+		WHERE ${genreIncludeCondition}
 
 		// Get shortest path to each found target
 		WITH DISTINCT start, target
 		MATCH path = shortestPath((start)-[:WORKED_WITH*1..3]-(target))
 		WHERE all(rel IN relationships(path) WHERE rel.role IN ["Actor", "Director", "Composer", "Cinematographer", "Writer"])
-		${personExclusionCondition}
+		${exclusionCondition}
 
 		WITH path,
 			nodes(path) AS path_nodes,
@@ -680,15 +687,12 @@ router.get('/person-to-genre', async (req, res) => {
 		const session = driver.session();
 		const params = {
 			personIds: personIds,
-			excludedIds,
+			...exclusionParams,
 		};
 
 		// Add genre parameters
 		requiredGenres.forEach((genre, i) => {
 			params[`includeGenre${i}`] = genre;
-		});
-		excludedGenresList.forEach((genre, i) => {
-			params[`excludeGenre${i}`] = genre;
 		});
 
 		const result = await session.run(cypherQuery, params);
