@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import Picker from './Picker';
 import { CloseIcon } from './Icons';
 
@@ -8,6 +8,17 @@ function Composer({ search, folded, error, onChange, onSubmit, onClear }) {
 	const { from, to, out } = search;
 	const toGenre = to[0]?.kind === 'genre';
 	const picked = [...from, ...to];
+
+	const goRef = useRef(null);
+	const focusGo = useCallback(() => goRef.current?.focus(), []);
+
+	// Enter in an empty box goes to the end that's still missing, or searches.
+	const enter = () => {
+		const missing = [!from.length && 'sd-from', !to.length && 'sd-to'].filter(Boolean);
+		const next = missing.length === 1 && document.getElementById(missing[0]);
+		if (next && next !== document.activeElement) next.focus();
+		else onSubmit();
+	};
 
 	const add = (key) => (item) => onChange({ [key]: [...search[key], item] });
 	const remove = (key) => (item) =>
@@ -28,6 +39,8 @@ function Composer({ search, folded, error, onChange, onSubmit, onClear }) {
 					canAdd={!from.length || to.length < 2 || toGenre}
 					onAdd={add('from')}
 					onRemove={remove('from')}
+					onEnter={enter}
+					onFull={focusGo}
 				/>
 				<Picker
 					id="sd-to"
@@ -40,8 +53,10 @@ function Composer({ search, folded, error, onChange, onSubmit, onClear }) {
 					canAdd={!to.length || from.length < 2 || toGenre}
 					onAdd={add('to')}
 					onRemove={remove('to')}
+					onEnter={enter}
+					onFull={focusGo}
 				/>
-				<button type="button" className="go" onClick={onSubmit}>
+				<button ref={goRef} type="button" className="go" onClick={onSubmit}>
 					Find paths
 				</button>
 			</div>
@@ -69,6 +84,7 @@ function Composer({ search, folded, error, onChange, onSubmit, onClear }) {
 					kinds={['person', 'movie', 'genre']}
 					skip={[...picked, ...out]}
 					onAdd={add('out')}
+					onEnter={enter}
 				/>
 				{out.length > 1 && (
 					<button

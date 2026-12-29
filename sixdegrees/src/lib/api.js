@@ -1,4 +1,4 @@
-import { GENRES, bestMatchesFirst, fromApiNode, idsOf } from './items';
+import { GENRES, bestGroupsFirst, bestMatchesFirst, fromApiNode, idsOf } from './items';
 
 async function getJson(url, params, signal) {
 	const query = new URLSearchParams(
@@ -22,15 +22,16 @@ const searchers = {
 		GENRES.filter((genre) => genre.name.toLowerCase().includes(query.toLowerCase())),
 };
 
-/** Suggestions grouped by kind, in the order the kinds were given. */
+/** Suggestions grouped by kind, best match first, else in the order given. */
 export async function searchItems(query, kinds, signal) {
 	const lists = await Promise.all(kinds.map((kind) => searchers[kind](query, signal)));
 	const limit = kinds.length > 1 ? 5 : 10;
-	return kinds.map((kind, i) => ({
+	const groups = kinds.map((kind, i) => ({
 		kind,
 		items: bestMatchesFirst(lists[i], query),
 		limit,
 	}));
+	return bestGroupsFirst(groups, query);
 }
 
 /** Shortest paths from any `from` item to any `to` item, always in that direction. */

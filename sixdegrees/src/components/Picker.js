@@ -33,12 +33,17 @@ function Picker({
 	compact = false,
 	onAdd,
 	onRemove,
+	onEnter, // Enter pressed with nothing typed
+	onFull, // the last item that fits was just picked, so this box is gone
 }) {
 	const [query, setQuery] = useState('');
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
 	const inputRef = useRef(null);
 	const listRef = useRef(null);
+	const enters = useRef(0); // Enter presses still waiting on suggestions
+	const justPicked = useRef(false);
+	const moveOn = useRef(false);
 	const { groups, options, done, failed } = useSuggestions(query, kinds, skip);
 
 	const typed = query.trim();
@@ -57,6 +62,7 @@ function Picker({
 	}, [active]);
 
 	const close = () => {
+		enters.current = 0;
 		setOpen(false);
 		setActive(0);
 		if (isSheet()) {
@@ -66,9 +72,39 @@ function Picker({
 	};
 
 	const pick = (item) => {
+		justPicked.current = document.activeElement === inputRef.current;
 		onAdd(item);
 		setQuery('');
 		close();
+	};
+
+	// Typing fast and hitting Enter picks the top match as soon as it's in. A
+	// second Enter in the meantime carries on as if it came after the pick.
+	useEffect(() => {
+		if (moveOn.current) {
+			moveOn.current = false;
+			onEnter();
+		} else if (enters.current && done) {
+			moveOn.current = enters.current > 1 && options.length > 0;
+			enters.current = 0;
+			if (options.length) pick(options[0]);
+		}
+	});
+
+	useEffect(() => {
+		if (!canAdd && justPicked.current) onFull?.();
+		justPicked.current = false;
+	}, [canAdd, items.length, onFull]);
+
+	const handleEnter = () => {
+		if (!typed) {
+			close();
+			onEnter();
+		} else if (done || active > 0) {
+			if (options[active]) pick(options[active]);
+		} else {
+			enters.current += 1; // what's listed is for earlier letters
+		}
 	};
 
 	const handleKeyDown = (event) => {
@@ -78,9 +114,9 @@ function Picker({
 			event.preventDefault();
 			const move = event.key === 'ArrowDown' ? 1 : options.length - 1;
 			setActive((active + move) % options.length);
-		} else if (event.key === 'Enter' && showList && options[active]) {
+		} else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
 			event.preventDefault();
-			pick(options[active]);
+			if (!event.repeat) handleEnter();
 		}
 	};
 
@@ -99,6 +135,7 @@ function Picker({
 			value={query}
 			placeholder={placeholder}
 			onChange={(event) => {
+				enters.current = 0;
 				setQuery(event.target.value);
 				setActive(0);
 				setOpen(true);

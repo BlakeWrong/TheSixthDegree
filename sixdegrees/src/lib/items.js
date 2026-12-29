@@ -120,14 +120,29 @@ export function highlight(name, query) {
 	];
 }
 
+/** How well a name fits: 0 and 1 start a word with the query, 2 is mid-word. */
+function matchRank({ name }, wanted) {
+	const text = plain(name);
+	if (text.startsWith(wanted)) return 0;
+	if (text.includes(` ${wanted}`)) return 1;
+	return text.includes(wanted) ? 2 : 3;
+}
+
 /** Names where the query starts a word come first, then the API's own order. */
 export function bestMatchesFirst(items, query) {
 	const wanted = plain(query.trim());
-	const rank = ({ name }) => {
-		const text = plain(name);
-		if (text.startsWith(wanted)) return 0;
-		if (text.includes(` ${wanted}`)) return 1;
-		return text.includes(wanted) ? 2 : 3;
+	return [...items].sort((a, b) => matchRank(a, wanted) - matchRank(b, wanted));
+}
+
+/**
+ * Enter picks the very first suggestion, so the group whose top one fits best
+ * leads: a full name, then the start of a word. Ties keep the usual order.
+ */
+export function bestGroupsFirst(groups, query) {
+	const wanted = plain(query.trim());
+	const rank = ({ items: [top] }) => {
+		if (!top) return 4;
+		return plain(top.name) === wanted ? 0 : Math.max(1, matchRank(top, wanted));
 	};
-	return [...items].sort((a, b) => rank(a) - rank(b));
+	return [...groups].sort((a, b) => rank(a) - rank(b));
 }
